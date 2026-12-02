@@ -156,6 +156,16 @@ def main():
           conn.execute("SELECT COUNT(*) FROM mart_price_outliers").fetchone()[0] == 0)
     check("db: top-reviewed mart has 15 rows",
           conn.execute("SELECT COUNT(*) FROM mart_top_reviewed").fetchone()[0] == 15)
+    # The most-reviewed claim: eleven products share the maximum 14
+    # reviews, and exactly five of them are 4-star (the proven sellers).
+    check("db: 11 products share the max 14 reviews",
+          conn.execute("SELECT COUNT(*) FROM fact_catalogue WHERE review_count = 14").fetchone()[0] == 11)
+    check("db: 5 of the 14-review products are 4-star",
+          conn.execute("SELECT COUNT(*) FROM fact_catalogue WHERE review_count = 14 AND rating_stars = 4").fetchone()[0] == 5)
+    # The seven brands outside the top 9 hold 9 products between them.
+    check("db: remaining 7 brands hold 9 products",
+          conn.execute("SELECT SUM(products) FROM mart_price_by_brand WHERE brand NOT IN "
+                       "('Lenovo','Acer','Asus','Dell','Apple','Samsung','HP','MSI','Toshiba')").fetchone()[0] == 9)
     # brand normalisation: no raw sub-brand survives
     bad = conn.execute(
         "SELECT COUNT(*) FROM silver_catalogue WHERE brand IN "
@@ -329,7 +339,9 @@ def main():
     readme = (ROOT / "README.md").read_text()
     for needle in ["147", "3 categories", "16 brands", "$114,877.78",
                    "$24.99", "$1,799.00", "$781.48", "$739.99", "2.37",
-                   "1,033", "14/14", "0 outliers", "117", "21", "9"]:
+                   "1,033", "14/14", "0 outliers", "117", "21", "9",
+                   "Eleven products share the maximum 14 reviews",
+                   "hold 9 products between them"]:
         check(f"README contains {needle!r}", needle in readme)
 
     passed = sum(1 for _, ok, _ in RESULTS if ok)

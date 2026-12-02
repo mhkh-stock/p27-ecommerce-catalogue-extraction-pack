@@ -2,8 +2,9 @@
 
 outputs/catalogue_report_SAMPLE.pdf — 2 pages: the question, the
 headline numbers, price + rating findings, recommendations, method
-and limits. Every number comes from src/headlines.py (the warehouse),
-never typed. outputs/dq_report.md records the 14 test results and
+and limits. Headline and table numbers come from src/headlines.py
+(the warehouse); the narrative figures repeat the same verified
+values. outputs/dq_report.md records the 14 test results and
 the reconciliation.
 
 Usage:  python3 src/build_report.py
@@ -169,7 +170,7 @@ def build_pdf(h):
                      cr(str(t["rating"])), cr(str(t["reviews"]))])
     story.append(table(rows, [78 * mm, 22 * mm, 26 * mm, 18 * mm, 34 * mm]))
     story.append(Paragraph(
-        "Five products share the maximum 14 reviews. The best-rated among "
+        "Eleven products share the maximum 14 reviews. The best-rated among "
         "them — Acer Aspire ES1-732, Dell Vostro 15, Lenovo ThinkPad L460, "
         "Dell Latitude 5480, Asus MeMO Pad, all 4 stars — are the "
         "competitor's proven sellers. The worst-rated with 10+ reviews is "

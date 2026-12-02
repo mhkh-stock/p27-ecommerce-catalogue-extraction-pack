@@ -59,9 +59,9 @@ with no reviews, 0 price outliers by the per-category IQR fence,
 the $600–$999 band nearly empty (14 of 147 products) against 62 at
 $1,000–$1,499, laptops carrying $106,399.08 of the value with a
 median ($1,102.66) above their mean ($909.39), 1-star products
-averaging $901.85 against $673.80 for 4-star products, five proven
-sellers sharing the maximum 14 reviews (all rated 4 stars), 14/14
-data-quality tests passing, 152 automated checks passing including
+averaging $901.85 against $673.80 for 4-star products, eleven products sharing the maximum 14 reviews — five of
+them rated 4 stars (the proven sellers), 14/14
+data-quality tests passing, 157 automated checks passing including
 a LibreOffice recalculation of the workbook with zero error values
 and a verified 2-page report PDF, and 3 recommendations the owner
 can act on — price into the $600–$999 gap, attack on ratings not

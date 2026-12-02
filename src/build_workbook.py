@@ -293,8 +293,8 @@ def main():
         "single-day snapshot (23 Nov 2026) — re-run src/scrape.py for a "
         "fresh snapshot.",
         "Reproduce: python3 src/scrape.py, then src/build_pipeline.py, "
-        "src/run_tests.py, src/build_chart.py, src/build_workbook.py, "
-        "src/build_report.py, src/checks.py.",
+        "src/run_tests.py, src/headlines.py, src/build_chart.py, "
+        "src/build_workbook.py, src/build_report.py, src/checks.py.",
     ]
     for i, line in enumerate(lines):
         r = 3 + i

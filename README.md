@@ -93,8 +93,8 @@ averages rest on a small base.
 | `src/build_chart.py` | Builds the 3 charts from the warehouse |
 | `src/build_workbook.py` | Builds the workbook: 7 sheets, live formulas |
 | `src/build_report.py` | Builds the 2-page report PDF + `dq_report.md` |
-| `src/checks.py` | Verification suite — 152 checks, all passing (incl. LibreOffice recalc) |
-| `requirements.txt` | Pinned: `requests==2.31.0`, `beautifulsoup4==4.15.0`, `openpyxl==3.1.2`, `reportlab==5.0.1`, `matplotlib==3.6.3` (Python 3.12) |
+| `src/checks.py` | Verification suite — 157 checks, all passing (incl. LibreOffice recalc) |
+| `requirements.txt` | Pinned: `requests==2.31.0`, `beautifulsoup4==4.15.0`, `openpyxl==3.1.2`, `reportlab==5.0.1`, `matplotlib==3.8.4` (Python 3.12) |
 
 ## How it fits together
 
@@ -114,7 +114,7 @@ webscraper.io practice site (Laptops 117 / Tablets 21 / Touch 9)
                      src/build_workbook.py ──▶ catalogue_SAMPLE.xlsx
                      src/build_report.py   ──▶ catalogue_report_SAMPLE.pdf
                      src/build_chart.py    ──▶ 3 charts
-                        ▲ src/checks.py verifies all of it (152 checks)
+                        ▲ src/checks.py verifies all of it (157 checks)
 ```
 
 ## Headline numbers (SAMPLE — live scrape, 23 Nov 2026)
@@ -128,7 +128,7 @@ webscraper.io practice site (Laptops 117 / Tablets 21 / Touch 9)
   · **no 5-star product in the whole catalogue**
 - **8 products with no reviews** (all laptops)
 - **0 price outliers** (per-category IQR fence)
-- **14/14 data-quality tests passing** · **152 automated checks passing**
+- **14/14 data-quality tests passing** · **157 automated checks passing**
 
 ## Price by category (USD)
 
@@ -195,9 +195,9 @@ products average $673.80. Tablets rate best (2.67), Touch worst
 Samsung rates best of the big brands (2.88) and Toshiba worst (1.60).
 Dell is the dearest big brand on average ($1,090.33); MSI and Toshiba
 sell nothing under $1,099. The remaining 7 brands (Amazon, LG, Nokia,
-Packard Bell, Prestigio, Sony, Ubuntu) hold 8 products between them.
+Packard Bell, Prestigio, Sony, Ubuntu) hold 9 products between them.
 
-## Most-reviewed products (14 reviews each — the proven sellers)
+## Most-reviewed products — the five 4-star proven sellers (14 reviews each)
 
 | Product | Category | Price | Rating | Reviews |
 |---|---|---|---|---|
@@ -207,7 +207,7 @@ Packard Bell, Prestigio, Sony, Ubuntu) hold 8 products between them.
 | Lenovo ThinkPad L460 | Laptops | $1,096.02 | 4 | 14 |
 | Dell Latitude 5480 | Laptops | $1,133.82 | 4 | 14 |
 
-Five products share the maximum 14 reviews, and all five are rated
+Eleven products share the maximum 14 reviews; five of them are rated
 4 stars — the competitor's trusted core. The worst-rated product with
 10+ reviews is the Asus ZenBook UX530UX-FY040T Blue at 1 star on 14
 reviews: a premium-priced laptop ($1,239.20) buyers actively dislike.
@@ -248,7 +248,7 @@ python3 src/headlines.py       # headline numbers -> outputs/analysis.json
 python3 src/build_chart.py     # 3 charts
 python3 src/build_workbook.py  # outputs/catalogue_SAMPLE.xlsx
 python3 src/build_report.py    # outputs/catalogue_report_SAMPLE.pdf (2 pages) + dq_report.md
-python3 src/checks.py          # 152 checks — expect all passing
+python3 src/checks.py          # 157 checks — expect all passing
 ```
 
 On a real competitor's site, point `src/scrape.py` at that site's
