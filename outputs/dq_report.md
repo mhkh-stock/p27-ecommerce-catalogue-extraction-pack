@@ -23,7 +23,7 @@
 
 - **Bronze (t01–t06):** row count matches the raw CSV (147), no duplicate product, every price parses to a positive number, ratings are whole stars 1–5, review counts are non-negative, every product URL points at the site.
 - **Silver (t07–t09):** no NULL price/brand/category/title, every row carries one of the five price bands, no raw sub-brand (ThinkPad, Aspire, Galaxy, …) survives the brand normalisation.
-- **Gold (t10–t14):** fact grain is one row per product, fact totals reconcile to silver, both marts reconcile, and the outlier mart is complete and valid (0 outliers — no product is priced above its category IQR fence).
+- **Gold (t10–t14):** fact grain is one row per product, fact totals reconcile to silver, both marts reconcile, and the outlier mart is complete and valid (0 outliers).
 
 ## Reconciliation
 

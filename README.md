@@ -93,7 +93,7 @@ averages rest on a small base.
 | `src/build_chart.py` | Builds the 3 charts from the warehouse |
 | `src/build_workbook.py` | Builds the workbook: 7 sheets, live formulas |
 | `src/build_report.py` | Builds the 2-page report PDF + `dq_report.md` |
-| `src/checks.py` | Verification suite — 157 checks, all passing (incl. LibreOffice recalc) |
+| `src/checks.py` | Verification suite — 163 checks, all passing (incl. LibreOffice recalc) |
 | `requirements.txt` | Pinned: `requests==2.31.0`, `beautifulsoup4==4.15.0`, `openpyxl==3.1.2`, `reportlab==5.0.1`, `matplotlib==3.8.4` (Python 3.12) |
 
 ## How it fits together
@@ -114,7 +114,7 @@ webscraper.io practice site (Laptops 117 / Tablets 21 / Touch 9)
                      src/build_workbook.py ──▶ catalogue_SAMPLE.xlsx
                      src/build_report.py   ──▶ catalogue_report_SAMPLE.pdf
                      src/build_chart.py    ──▶ 3 charts
-                        ▲ src/checks.py verifies all of it (157 checks)
+                        ▲ src/checks.py verifies all of it (163 checks)
 ```
 
 ## Headline numbers (SAMPLE — live scrape, 23 Nov 2026)
@@ -128,7 +128,7 @@ webscraper.io practice site (Laptops 117 / Tablets 21 / Touch 9)
   · **no 5-star product in the whole catalogue**
 - **8 products with no reviews** (all laptops)
 - **0 price outliers** (per-category IQR fence)
-- **14/14 data-quality tests passing** · **157 automated checks passing**
+- **14/14 data-quality tests passing** · **163 automated checks passing**
 
 ## Price by category (USD)
 
@@ -248,7 +248,7 @@ python3 src/headlines.py       # headline numbers -> outputs/analysis.json
 python3 src/build_chart.py     # 3 charts
 python3 src/build_workbook.py  # outputs/catalogue_SAMPLE.xlsx
 python3 src/build_report.py    # outputs/catalogue_report_SAMPLE.pdf (2 pages) + dq_report.md
-python3 src/checks.py          # 157 checks — expect all passing
+python3 src/checks.py          # 163 checks — expect all passing
 ```
 
 On a real competitor's site, point `src/scrape.py` at that site's

@@ -85,6 +85,47 @@ def compute_headlines(conn):
         {"stars": r[0], "avg_price": round(r[1], 2), "products": r[2]}
         for r in conn.execute("SELECT rating_stars, AVG(price_usd), COUNT(*) "
                               "FROM fact_catalogue GROUP BY rating_stars ORDER BY rating_stars")]
+    h["max_rating"] = conn.execute(
+        "SELECT MAX(rating_stars) FROM fact_catalogue").fetchone()[0]
+    h["review_min"] = conn.execute(
+        "SELECT MIN(review_count) FROM fact_catalogue").fetchone()[0]
+    h["review_max"] = conn.execute(
+        "SELECT MAX(review_count) FROM fact_catalogue").fetchone()[0]
+    h["at_max_reviews"] = conn.execute(
+        "SELECT COUNT(*) FROM fact_catalogue WHERE review_count = ?",
+        (h["review_max"],)).fetchone()[0]
+    # Proven sellers: most-reviewed products that also rate 4+ stars.
+    h["proven_sellers"] = [
+        dict(zip(["title", "category", "price", "rating", "reviews"], r))
+        for r in conn.execute(
+            "SELECT s.title, f.category, f.price_usd, f.rating_stars, "
+            "f.review_count FROM fact_catalogue f JOIN silver_catalogue s "
+            "USING (product_id) WHERE f.review_count = ? "
+            "AND f.rating_stars >= 4 ORDER BY f.price_usd",
+            (h["review_max"],))]
+    # Worst-rated product with 10+ reviews (lowest rating, then most
+    # reviews, then dearest); None when no product has 10+ reviews.
+    row = conn.execute(
+        "SELECT s.title, f.category, f.price_usd, f.rating_stars, "
+        "f.review_count FROM fact_catalogue f JOIN silver_catalogue s "
+        "USING (product_id) WHERE f.review_count >= 10 "
+        "ORDER BY f.rating_stars ASC, f.review_count DESC, "
+        "f.price_usd DESC LIMIT 1").fetchone()
+    h["worst_reviewed_10plus"] = (
+        dict(zip(["title", "category", "price", "rating", "reviews"], row))
+        if row else None)
+    # 1-star premium listings: dearest 1-star products with 10+ reviews.
+    h["weak_premium"] = [
+        dict(zip(["title", "category", "price", "rating", "reviews"], r))
+        for r in conn.execute(
+            "SELECT s.title, f.category, f.price_usd, f.rating_stars, "
+            "f.review_count FROM fact_catalogue f JOIN silver_catalogue s "
+            "USING (product_id) WHERE f.rating_stars = 1 "
+            "AND f.review_count >= 10 ORDER BY f.price_usd DESC LIMIT 2")]
+    h["zero_review_categories"] = [
+        r[0] for r in conn.execute(
+            "SELECT DISTINCT category FROM fact_catalogue "
+            "WHERE review_count = 0 ORDER BY category")]
     h["spec_coverage"] = {
         "screen": conn.execute(
             "SELECT COUNT(*) FROM silver_catalogue WHERE screen_inches IS NOT NULL").fetchone()[0],
@@ -97,6 +138,8 @@ def compute_headlines(conn):
 
 
 def main():
+    if not DB.exists():
+        raise SystemExit(f"FAIL: {DB} not found — run src/build_pipeline.py first")
     conn = sqlite3.connect(DB)
     h = compute_headlines(conn)
     conn.close()

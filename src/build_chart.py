@@ -47,7 +47,7 @@ def chart_price_by_category(conn):
     ax.set_xticks(list(x))
     ax.set_xticklabels(cats)
     ax.set_ylabel("Price (USD)")
-    ax.set_title("Mean vs median price by category — laptops skew dearer")
+    ax.set_title(f"Mean vs median price by category — {cats[means.index(max(means))]} dearest on average")
     ax.legend(frameon=False)
     ax.spines[["top", "right"]].set_visible(False)
     ax.set_ylim(0, max(max(means), max(medians)) * 1.25)
@@ -77,7 +77,9 @@ def chart_price_bands(conn):
                         fontsize=9, color="white")
         left = [l + v for l, v in zip(left, data[b])]
     ax.set_xlabel("Products")
-    ax.set_title("Price-band mix by category — the $600–$999 shelf is nearly empty")
+    totals = {b: sum(data[b]) for b in BANDS}
+    emptiest = min(BANDS[1:4], key=lambda b: totals[b])
+    ax.set_title(f"Price-band mix by category — the {emptiest} shelf is emptiest")
     ax.legend(frameon=False, fontsize=8, loc="upper center",
               bbox_to_anchor=(0.5, -0.12), ncol=5)
     ax.spines[["top", "right"]].set_visible(False)
@@ -98,9 +100,10 @@ def chart_rating_by_brand(conn):
     ax.barh(brands, ratings, color=colours)
     for i, r in enumerate(ratings):
         ax.text(r + 0.05, i, f"{r:.2f}", va="center", fontsize=9)
-    ax.set_xlim(0, 3.5)
+    ax.set_xlim(0, max(3.5, max(ratings) * 1.15) if ratings else 3.5)
     ax.set_xlabel("Average rating (stars, 1–5)")
-    ax.set_title("Average rating by brand (3+ products) — no brand averages above 3")
+    ax.set_title("Average rating by brand (3+ products)"
+                 + (f" — best is {rows[-1][0]} at {ratings[-1]:.2f}" if rows else ""))
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
     fig.savefig(OUT / "avg_rating_by_brand.png", dpi=150)
@@ -109,6 +112,8 @@ def chart_rating_by_brand(conn):
 
 
 def main():
+    if not DB.exists():
+        raise SystemExit(f"FAIL: {DB} not found — run src/build_pipeline.py first")
     OUT.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB)
     chart_price_by_category(conn)

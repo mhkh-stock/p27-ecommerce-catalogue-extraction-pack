@@ -9,6 +9,10 @@ requests, a browser User-Agent, no retries hammering the server.
 
 Writes data/raw/catalogue_SAMPLE.csv (one row per product, exactly as
 listed) and data/raw/scrape_log.json (what was fetched, when, how many).
+Guard: if any category page returns no products, or any product is
+missing a title/price/rating/review count (site markup changed, page
+blocked), the scrape FAILS and the existing CSV/log are left untouched
+— a broken scrape must never overwrite a good snapshot with blanks.
 
 Usage:  python3 src/scrape.py
 """
@@ -97,6 +101,20 @@ def main():
         unique.append(r)
     log["total_products"] = len(unique)
     log["duplicates_dropped"] = len(all_rows) - len(unique)
+
+    # Guard before writing anything: every category must have products
+    # and every product must carry the fields the pipeline needs.
+    empty = [c["category"] for c in log["categories"] if c["products"] == 0]
+    incomplete = [r["product_id"] for r in unique
+                  if not (r["title"] and r["price_usd_raw"]
+                          and r["rating_stars"] and r["review_count"])]
+    if empty or incomplete or not unique:
+        raise SystemExit(
+            f"FAIL: scrape looks broken (empty categories: {empty or 'none'}; "
+            f"products missing title/price/rating/reviews: "
+            f"{incomplete[:10] or 'none'}). Existing "
+            f"data/raw/catalogue_SAMPLE.csv left untouched — check whether "
+            f"the site markup changed.")
 
     out = RAW / "catalogue_SAMPLE.csv"
     with open(out, "w", newline="", encoding="utf-8") as f:

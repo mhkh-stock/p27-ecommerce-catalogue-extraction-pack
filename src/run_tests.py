@@ -17,6 +17,8 @@ OUT = ROOT / "outputs" / "test_results.json"
 
 
 def main():
+    if not DB.exists():
+        raise SystemExit(f"FAIL: {DB} not found — run src/build_pipeline.py first")
     conn = sqlite3.connect(DB)
     results = []
     for path in sorted(TESTS_DIR.glob("*.sql")):

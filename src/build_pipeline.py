@@ -94,7 +94,8 @@ def main():
     n_screen = sum(1 for v in specs.values() if v[0] is not None)
     n_ram = sum(1 for v in specs.values() if v[1] is not None)
     n_storage = sum(1 for v in specs.values() if v[2] is not None)
-    print(f"specs parsed: screen {n_screen}/147, RAM {n_ram}/147, storage {n_storage}/147")
+    print(f"specs parsed: screen {n_screen}/{len(specs)}, RAM {n_ram}/{len(specs)}, "
+          f"storage {n_storage}/{len(specs)}")
 
     run_sql(conn, ROOT / "sql" / "gold_dimensions.sql")
     run_sql(conn, ROOT / "sql" / "gold_facts.sql")
@@ -116,6 +117,11 @@ def main():
 
     fences = {}
     for cat, vals in prices_by_cat.items():
+        if len(vals) < 2:
+            # Quartiles need at least 2 prices; a 1-product category
+            # cannot have an IQR outlier by construction.
+            fences[cat] = (vals[0], vals[0], float("inf"))
+            continue
         q1, _, q3 = statistics.quantiles(vals, n=4, method="inclusive")
         fence = round(q3 + 1.5 * (q3 - q1), 2)
         fences[cat] = (round(q1, 2), round(q3, 2), fence)
@@ -133,7 +139,8 @@ def main():
             outliers += 1
     print(f"price outliers (per-category IQR): {outliers}")
     for cat, (q1, q3, fence) in sorted(fences.items()):
-        print(f"  {cat}: Q1 ${q1:.2f} Q3 ${q3:.2f} fence ${fence:.2f}")
+        print(f"  {cat}: Q1 ${q1:.2f} Q3 ${q3:.2f} fence "
+              f"{'n/a (1 product)' if fence == float('inf') else f'${fence:.2f}'}")
     conn.commit()
 
     n = export_csv(conn, "fact_catalogue", PROCESSED / "fact_catalogue.csv")

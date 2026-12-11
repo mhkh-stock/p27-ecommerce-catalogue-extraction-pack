@@ -2,15 +2,17 @@
 
 outputs/catalogue_report_SAMPLE.pdf — 2 pages: the question, the
 headline numbers, price + rating findings, recommendations, method
-and limits. Headline and table numbers come from src/headlines.py
-(the warehouse); the narrative figures repeat the same verified
-values. outputs/dq_report.md records the 14 test results and
-the reconciliation.
+and limits. Every number and product/brand/category name in the
+report is computed from src/headlines.py (the warehouse) — nothing
+from the sample catalogue is typed into the narrative, so the same
+script reports correctly on a fresh scrape. outputs/dq_report.md
+records the test results and the reconciliation.
 
 Usage:  python3 src/build_report.py
 """
 import json
 import sqlite3
+from xml.sax.saxutils import escape
 from pathlib import Path
 
 from reportlab.lib import colors
@@ -36,6 +38,23 @@ def money(v):
     return f"${v:,.2f}"
 
 
+WORDS = {0: "No", 1: "One", 2: "Two", 3: "Three", 4: "Four", 5: "Five",
+         6: "Six", 7: "Seven", 8: "Eight", 9: "Nine", 10: "Ten",
+         11: "Eleven", 12: "Twelve"}
+
+
+def word(n):
+    return WORDS.get(n, str(n))
+
+
+def esc(text):
+    return escape(str(text))
+
+
+def band_label(band):
+    return esc(band.replace(" - ", "–"))
+
+
 def table(data, widths, header=True):
     t = Table(data, colWidths=widths, repeatRows=1 if header else 0)
     style = [
@@ -54,7 +73,7 @@ def table(data, widths, header=True):
     return t
 
 
-def build_pdf(h):
+def build_pdf(h, n_tests):
     styles = getSampleStyleSheet()
     title = ParagraphStyle("Title2", parent=styles["Title"], fontSize=17,
                            textColor=NAVY, spaceAfter=2 * mm, alignment=0)
@@ -101,9 +120,11 @@ def build_pdf(h):
     story.append(Paragraph("Headline numbers", h1))
     story.append(table([
         [ch("Measure"), ch("Value")],
-        [c("Products in catalogue"), cr("147")],
-        [c("Categories"), cr("3 — Laptops (117), Tablets (21), Touch (9)")],
-        [c("Brands (normalised)"), cr("16")],
+        [c("Products in catalogue"), cr(str(h["products"]))],
+        [c("Categories"), cr(f"{h['categories']} — " + ", ".join(
+            f"{esc(cat['category'])} ({cat['products']})"
+            for cat in h["price_by_category"]))],
+        [c("Brands (normalised)"), cr(str(h["brands"]))],
         [c("Price range"), cr(f"{money(h['price_min'])} – {money(h['price_max'])}")],
         [c("Average / median price"), cr(f"{money(h['price_mean'])} / {money(h['price_median'])}")],
         [c("Total catalogue value"), cr(money(h["total_value_usd"]))],
@@ -112,7 +133,7 @@ def build_pdf(h):
         [c("Products rated 4+ stars"), cr(f"{h['rated_4_plus']} ({h['rated_4_plus'] / h['products'] * 100:.2f}%)")],
         [c("Products rated 1 star"), cr(f"{h['rated_1']} ({h['rated_1'] / h['products'] * 100:.2f}%)")],
         [c("Products with no reviews"), cr(str(h["zero_reviews"]))],
-        [c("Price outliers (per-category IQR)"), cr("0")],
+        [c("Price outliers (per-category IQR)"), cr(str(h["outliers"]))],
     ], [78 * mm, 100 * mm]))
 
     story.append(Paragraph("Price by category", h1))
@@ -125,14 +146,18 @@ def build_pdf(h):
                      cr(money(cat["total"]))])
     story.append(table(rows, [24 * mm, 18 * mm, 24 * mm, 24 * mm, 24 * mm,
                               28 * mm, 36 * mm]))
+    top = h["price_by_category"][0]
+    others = "; ".join(
+        f"{esc(cat['category'])} median {money(cat['median'])}"
+        for cat in h["price_by_category"][1:])
     story.append(Paragraph(
-        "Laptops carry the catalogue: 117 of 147 products and "
-        f"{money(h['price_by_category'][0]['total'])} of the {money(h['total_value_usd'])} total value. "
-        "Their median ($1,102.66) sits above their mean ($909.39) — the range "
-        "is two shelves, not one: budget machines near $300 and premium "
-        "machines above $1,100, with little in between. Tablets are the "
-        "budget shelf (median $130.99); Touch is nine phones, three of them "
-        "iPhones at $899.99.", body))
+        f"{esc(top['category'])} carry the catalogue: {top['products']} of "
+        f"{h['products']} products and {money(top['total'])} of the "
+        f"{money(h['total_value_usd'])} total value. Their median "
+        f"({money(top['median'])}) sits "
+        f"{'above' if top['median'] > top['mean'] else 'below'} their mean "
+        f"({money(top['mean'])})."
+        + (f" Other categories: {others}." if others else ""), body))
 
     story.append(Paragraph("Price bands — the gap in the middle", h1))
     rows = [[ch("Price band"), ch("Products"), ch("Share"), ch("Avg price")]]
@@ -140,28 +165,54 @@ def build_pdf(h):
         rows.append([c(b["band"]), cr(str(b["products"])),
                      cr(f"{b['share_pct']:.2f}%"), cr(money(b["avg_price"]))])
     story.append(table(rows, [48 * mm, 30 * mm, 30 * mm, 70 * mm]))
+    bands = h["price_bands"]
+    fullest = max(bands, key=lambda b: b["products"])
+    gap = min(bands[1:4], key=lambda b: b["products"]) if len(bands) >= 4 else fullest
+    dearest = h["most_expensive"][0] if h["most_expensive"] else None
     story.append(Paragraph(
-        "42.18% of the catalogue sits at $1,000–$1,499 while only 9.52% "
-        "sits at $600–$999. A competitor priced into that empty $600–$999 "
-        "band faces almost no listed competition. Only 3 products break "
-        "$1,500 — the most expensive is the Asus ROG Strix SCAR Edition at "
-        "$1,799.00. No product is priced beyond its category's IQR fence: "
-        "there are no price outliers to explain away.", body))
+        f"{fullest['share_pct']:.2f}% of the catalogue sits at "
+        f"{band_label(fullest['band'])} while only {gap['share_pct']:.2f}% sits at "
+        f"{band_label(gap['band'])}. A competitor priced into that emptier "
+        f"{band_label(gap['band'])} band faces little listed competition."
+        + (f" The most expensive product is the {esc(dearest['title'])} at "
+           f"{money(dearest['price'])}." if dearest else "")
+        + (f" No product is priced beyond its category's IQR fence: "
+           f"there are no price outliers to explain away."
+           if h["outliers"] == 0 else
+           f" {h['outliers']} product{'s' if h['outliers'] != 1 else ''} "
+           f"sit beyond their category's IQR fence."),
+        body))
 
     story.append(Paragraph("Ratings — low, and price does not fix them", h1))
     rows = [[ch("Stars"), ch("Products")]]
     for d in h["rating_dist"]:
         rows.append([c(str(d["stars"])), cr(str(d["products"]))])
     story.append(table(rows, [48 * mm, 130 * mm]))
+    by_rating = {d["stars"]: d["avg_price"] for d in h["avg_price_by_rating"]}
+    rated_cats = sorted(h["rating_by_category"], key=lambda c: c["avg_rating"])
     story.append(Paragraph(
-        "The average rating is 2.37 stars and no product in the whole "
-        "catalogue is rated 5 stars. 43 products (29.25%) sit at 1 star — "
-        "nearly a third of the range. Only 27 products (18.37%) reach 4 "
-        "stars. And the dearer products are not the better-rated ones: "
-        "1-star products average $901.85 while 4-star products average "
-        "$673.80. Tablets rate best of the three categories (2.67), Touch "
-        "worst (2.11). Eight laptops have no reviews at all — no buyer "
-        "signal to trust or distrust.", body))
+        f"The average rating is {h['avg_rating']:.2f} stars"
+        + (" and no product in the whole catalogue is rated 5 stars"
+           if h["rated_5"] == 0 else
+           f" and {h['rated_5']} product{'s' if h['rated_5'] != 1 else ''} "
+           f"are rated 5 stars")
+        + f". {h['rated_1']} products "
+        f"({h['rated_1'] / h['products'] * 100:.2f}%) sit at 1 star. "
+        f"Only {h['rated_4_plus']} products "
+        f"({h['rated_4_plus'] / h['products'] * 100:.2f}%) reach 4 stars."
+        + (f" And the dearer products are not the better-rated ones: "
+           f"1-star products average {money(by_rating[1])} while 4-star "
+           f"products average {money(by_rating[4])}."
+           if 1 in by_rating and 4 in by_rating else "")
+        + (f" {esc(rated_cats[-1]['category'])} rate best of the categories "
+           f"({rated_cats[-1]['avg_rating']:.2f}), "
+           f"{esc(rated_cats[0]['category'])} worst "
+           f"({rated_cats[0]['avg_rating']:.2f})." if len(rated_cats) > 1 else "")
+        + (f" {word(h['zero_reviews'])} product"
+           f"{'s' if h['zero_reviews'] != 1 else ''} "
+           f"{'have' if h['zero_reviews'] != 1 else 'has'} no reviews at all — "
+           f"no buyer signal to trust or distrust."
+           if h["zero_reviews"] else ""), body))
 
     story.append(Paragraph("Most-reviewed products", h1))
     rows = [[ch("Product"), ch("Category"), ch("Price"), ch("Rating"), ch("Reviews")]]
@@ -169,30 +220,43 @@ def build_pdf(h):
         rows.append([c(t["title"]), c(t["category"]), cr(money(t["price"])),
                      cr(str(t["rating"])), cr(str(t["reviews"]))])
     story.append(table(rows, [78 * mm, 22 * mm, 26 * mm, 18 * mm, 34 * mm]))
+    proven = h["proven_sellers"]
+    worst = h["worst_reviewed_10plus"]
     story.append(Paragraph(
-        "Eleven products share the maximum 14 reviews. The best-rated among "
-        "them — Acer Aspire ES1-732, Dell Vostro 15, Lenovo ThinkPad L460, "
-        "Dell Latitude 5480, Asus MeMO Pad, all 4 stars — are the "
-        "competitor's proven sellers. The worst-rated with 10+ reviews is "
-        "the Asus ZenBook UX530UX at 1 star on 14 reviews: a premium-priced "
-        "laptop ($1,239.20) buyers actively dislike.", body))
+        f"{word(h['at_max_reviews'])} products share the maximum "
+        f"{h['review_max']} reviews."
+        + (f" The best-rated among them — "
+           + ", ".join(esc(t["title"]) for t in proven)
+           + f" ({len(proven)} rated 4+ stars) — are the competitor's "
+             f"proven sellers." if proven else "")
+        + (f" The worst-rated with 10+ reviews is the {esc(worst['title'])} "
+           f"at {worst['rating']} star on {worst['reviews']} reviews "
+           f"({money(worst['price'])})." if worst else ""), body))
 
     story.append(Paragraph("Three recommendations", h1))
-    for i, rec in enumerate([
-        "<b>Price into the $600–$999 gap.</b> Only 14 of 147 products sit "
-        "there while 62 sit at $1,000–$1,499. A mid-range laptop or tablet "
-        "in that band meets buyers the competitor barely serves.",
-        "<b>Attack on ratings, not on price.</b> The competitor's range "
-        "averages 2.37 stars with no 5-star product and 29.25% at 1 star — "
-        "and its dearest products rate worst. A 4-star product at $400–$600 "
-        "beats their $1,100 1-star machines on the comparison a buyer "
-        "actually makes.",
-        "<b>Watch the five proven sellers.</b> The 4-star products with 14 "
-        "reviews are the competitor's trusted core. Any matching product "
-        "should be compared against them on price first, and their "
-        "1-star premium laptops (ZenBook UX530UX, Legion Y520) are the "
-        "weakest premium listings to displace.",
-    ], start=1):
+    weak = h["weak_premium"]
+    recs = [
+        f"<b>Price into the {band_label(gap['band'])} gap.</b> Only "
+        f"{gap['products']} of {h['products']} products sit there while "
+        f"{fullest['products']} sit at {band_label(fullest['band'])}. A product "
+        f"in that band meets buyers the competitor barely serves.",
+        f"<b>Attack on ratings, not on price.</b> The competitor's range "
+        f"averages {h['avg_rating']:.2f} stars"
+        + (" with no 5-star product" if h["rated_5"] == 0 else "")
+        + f" and {h['rated_1'] / h['products'] * 100:.2f}% at 1 star. "
+        f"A well-rated product in the {band_label(gap['band'])} band beats "
+        f"dearer, poorly rated listings on the comparison a buyer "
+        f"actually makes.",
+        f"<b>Watch the {len(proven)} proven sellers.</b> The 4+ star "
+        f"products with {h['review_max']} reviews are the competitor's "
+        f"trusted core. Any matching product should be compared against "
+        f"them on price first"
+        + (", and their 1-star premium listings ("
+           + ", ".join(f"{esc(t['title'])} ({money(t['price'])})" for t in weak)
+           + ") are the weakest premium listings to displace."
+           if weak else "."),
+    ]
+    for i, rec in enumerate(recs, start=1):
         story.append(Paragraph(f"{i}. {rec}", body))
 
     story.append(Paragraph("Method and limits", h1))
@@ -202,8 +266,11 @@ def build_pdf(h):
         "request per page. Prices in USD as listed. Brands normalised from "
         "titles (ThinkPad/Aspire/Galaxy/Hewlett/Pavilion/ProBook/Inspiron/"
         "IdeaTab/iPad/iPhone/Iconia/MeMO mapped to their maker). Screen, RAM "
-        "and storage parsed from listing descriptions where stated (134/147, "
-        "135/147, 87/147). Outliers by per-category IQR fence. 14 "
+        f"and storage parsed from listing descriptions where stated "
+        f"({h['spec_coverage']['screen']}/{h['products']}, "
+        f"{h['spec_coverage']['ram']}/{h['products']}, "
+        f"{h['spec_coverage']['storage']}/{h['products']}). Outliers by "
+        f"per-category IQR fence. {n_tests} "
         "data-quality tests, all passing — see outputs/dq_report.md. Limits: "
         "the site publishes no stock status, seller name or sales volume, so "
         "this pack claims none of those; prices are a single-day snapshot — "
@@ -229,7 +296,8 @@ def build_dq(h):
     lines += ["",
               "## What the tests cover",
               "",
-              "- **Bronze (t01–t06):** row count matches the raw CSV (147), "
+              f"- **Bronze (t01–t06):** row count matches the raw CSV "
+              f"({h['products']}), "
               "no duplicate product, every price parses to a positive "
               "number, ratings are whole stars 1–5, review counts are "
               "non-negative, every product URL points at the site.",
@@ -239,21 +307,23 @@ def build_dq(h):
               "normalisation.",
               "- **Gold (t10–t14):** fact grain is one row per product, "
               "fact totals reconcile to silver, both marts reconcile, and "
-              "the outlier mart is complete and valid (0 outliers — no "
-              "product is priced above its category IQR fence).",
+              f"the outlier mart is complete and valid "
+              f"({h['outliers']} outliers).",
               "",
               "## Reconciliation",
               "",
-              f"- Raw CSV rows: 147 → bronze: 147 → silver: 147 → fact: 147. "
+              f"- Raw CSV rows: {h['products']} → bronze: {h['products']} "
+              f"→ silver: {h['products']} → fact: {h['products']}. "
               "Nothing dropped, nothing added.",
               f"- Catalogue value: ${h['total_value_usd']:,.2f} in bronze "
               "(parsed), silver, fact and the marts — the same number four ways.",
               f"- Reviews: {h['total_reviews']:,} in silver, fact and the "
               "rating mart.",
               "- Spec coverage from descriptions: screen "
-              f"{h['spec_coverage']['screen']}/147, RAM "
-              f"{h['spec_coverage']['ram']}/147, storage "
-              f"{h['spec_coverage']['storage']}/147. Blank means the listing "
+              f"{h['spec_coverage']['screen']}/{h['products']}, RAM "
+              f"{h['spec_coverage']['ram']}/{h['products']}, storage "
+              f"{h['spec_coverage']['storage']}/{h['products']}. Blank means "
+              f"the listing "
               "does not state the spec, not zero.",
               "",
               "## Checks beyond the SQL tests",
@@ -268,10 +338,15 @@ def build_dq(h):
 
 
 def main():
+    if not DB.exists():
+        raise SystemExit(f"FAIL: {DB} not found — run src/build_pipeline.py first")
+    if not TEST_RESULTS.exists():
+        raise SystemExit(f"FAIL: {TEST_RESULTS} not found — run src/run_tests.py first")
     conn = sqlite3.connect(DB)
     h = compute_headlines(conn)
     conn.close()
-    build_pdf(h)
+    n_tests = json.loads(TEST_RESULTS.read_text(encoding="utf-8"))["total"]
+    build_pdf(h, n_tests)
     build_dq(h)
 
 

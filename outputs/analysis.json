@@ -531,6 +531,73 @@
       "products": 27
     }
   ],
+  "max_rating": 4,
+  "review_min": 0,
+  "review_max": 14,
+  "at_max_reviews": 11,
+  "proven_sellers": [
+    {
+      "title": "Asus MeMO Pad",
+      "category": "Tablets",
+      "price": 102.99,
+      "rating": 4,
+      "reviews": 14
+    },
+    {
+      "title": "Acer Aspire ES1-732 Black",
+      "category": "Laptops",
+      "price": 410.46,
+      "rating": 4,
+      "reviews": 14
+    },
+    {
+      "title": "Dell Vostro 15",
+      "category": "Laptops",
+      "price": 488.78,
+      "rating": 4,
+      "reviews": 14
+    },
+    {
+      "title": "Lenovo ThinkPad L460",
+      "category": "Laptops",
+      "price": 1096.02,
+      "rating": 4,
+      "reviews": 14
+    },
+    {
+      "title": "Dell Latitude 5480",
+      "category": "Laptops",
+      "price": 1133.82,
+      "rating": 4,
+      "reviews": 14
+    }
+  ],
+  "worst_reviewed_10plus": {
+    "title": "Asus ZenBook UX530UX-FY040T Blue",
+    "category": "Laptops",
+    "price": 1239.2,
+    "rating": 1,
+    "reviews": 14
+  },
+  "weak_premium": [
+    {
+      "title": "Toshiba Portege X20W-D-10V Black/Blue",
+      "category": "Laptops",
+      "price": 1366.32,
+      "rating": 1,
+      "reviews": 11
+    },
+    {
+      "title": "Dell Latitude 5480",
+      "category": "Laptops",
+      "price": 1271.06,
+      "rating": 1,
+      "reviews": 13
+    }
+  ],
+  "zero_review_categories": [
+    "Laptops"
+  ],
   "spec_coverage": {
     "screen": 134,
     "ram": 135,

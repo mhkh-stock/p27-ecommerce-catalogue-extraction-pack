@@ -1,6 +1,6 @@
 """Build the P27 client workbook: outputs/catalogue_SAMPLE.xlsx.
 
-Sheets: Cover | Catalogue (147 products, filterable) | Summary
+Sheets: Cover | Catalogue (every product, filterable) | Summary
 (headline numbers as LIVE formulas over Catalogue) | Price by
 category | Price by brand | Ratings | Method. All numbers come
 from src/headlines.py (the warehouse); the Summary sheet proves
@@ -52,6 +52,8 @@ def money(cell, fmt=MONEY):
 
 
 def main():
+    if not DB.exists():
+        raise SystemExit(f"FAIL: {DB} not found — run src/build_pipeline.py first")
     conn = sqlite3.connect(DB)
     h = compute_headlines(conn)
     rows = conn.execute(
@@ -73,10 +75,11 @@ def main():
     ws["A1"].font = TITLE_FONT
     ws["A2"] = "Your competitor's catalogue, in a spreadsheet."
     ws["A2"].font = Font(name="Calibri", size=12, italic=True)
-    ws["A3"] = ("SAMPLE delivery — scraped live from the webscraper.io "
-                "e-commerce practice site on 23 Nov 2026. 147 products, "
-                "3 categories, 16 brands. Prices in USD as listed; the site "
-                "publishes no stock status, so none is claimed.")
+    ws["A3"] = (f"SAMPLE delivery — scraped live from the webscraper.io "
+                f"e-commerce practice site on 23 Nov 2026. {h['products']} "
+                f"products, {h['categories']} categories, {h['brands']} "
+                f"brands. Prices in USD as listed; the site publishes no "
+                f"stock status, so none is claimed.")
     ws["A3"].alignment = Alignment(wrap_text=True, vertical="top")
     ws.merge_cells("A3:F3")
     ws.row_dimensions[3].height = 45
@@ -160,9 +163,9 @@ def main():
         ("Products rated 1 star", f'=COUNTIF({RATE},"=1")', '0'),
         ("Total reviews", f"=SUM({REV})", '0'),
         ("Products with no reviews", f'=COUNTIF({REV},"=0")', '0'),
-        ("Average price — Laptops (USD)", f'=AVERAGEIF({CAT},"Laptops",{PRICE})', MONEY),
-        ("Average price — Tablets (USD)", f'=AVERAGEIF({CAT},"Tablets",{PRICE})', MONEY),
-        ("Average price — Touch (USD)", f'=AVERAGEIF({CAT},"Touch",{PRICE})', MONEY),
+        *[(f"Average price — {cat['category']} (USD)",
+           f'=AVERAGEIF({CAT},"{cat["category"]}",{PRICE})', MONEY)
+          for cat in h["price_by_category"]],
         ("Products under $300", f'=COUNTIF({BAND},"Under $300")', '0'),
         ("Products $300 - $599", f'=COUNTIF({BAND},"$300 - $599")', '0'),
         ("Products $600 - $999", f'=COUNTIF({BAND},"$600 - $999")', '0'),
@@ -177,12 +180,18 @@ def main():
             sm.cell(row=sm.max_row, column=2).number_format = fmt
     sm.column_dimensions["A"].width = 34
     sm.column_dimensions["B"].width = 18
-    sm["A25"] = ("Note: the site lists whole-star ratings only (1–4 stars in this "
-                 "catalogue — no product is rated 5 stars) and publishes no stock "
-                 "status, so this workbook makes no stock claim.")
-    sm["A25"].alignment = Alignment(wrap_text=True, vertical="top")
-    sm.merge_cells("A25:B25")
-    sm.row_dimensions[25].height = 30
+    note_row = sm.max_row + 2
+    sm.cell(row=note_row, column=1, value=(
+        f"Note: the site lists whole-star ratings only (highest in this "
+        f"catalogue: {h['max_rating']} stars"
+        + (", no product is rated 5 stars" if h["rated_5"] == 0 else "")
+        + ") and publishes no stock status, so this workbook makes no "
+          "stock claim."))
+    sm.cell(row=note_row, column=1).alignment = Alignment(
+        wrap_text=True, vertical="top")
+    sm.merge_cells(start_row=note_row, start_column=1,
+                   end_row=note_row, end_column=2)
+    sm.row_dimensions[note_row].height = 30
 
     # ---------- Price by category ----------
     pc = wb.create_sheet("Price by category")
@@ -235,10 +244,11 @@ def main():
     rt = wb.create_sheet("Ratings")
     rt.append(["Stars", "Products", "Share"])
     style_header(rt, 1, 3)
+    dist_last = 1 + len(h["rating_dist"])
     for d in h["rating_dist"]:
         rt.append([d["stars"], d["products"], None])
         r = rt.max_row
-        rt.cell(row=r, column=3, value=f"=B{r}/SUM($B$2:$B$5)")
+        rt.cell(row=r, column=3, value=f"=B{r}/SUM($B$2:$B${dist_last})")
         rt.cell(row=r, column=3).number_format = PCT
     total_row = rt.max_row + 1
     rt.cell(row=total_row, column=1, value="TOTAL")
@@ -247,20 +257,23 @@ def main():
     rt.cell(row=total_row, column=3).number_format = PCT
     for col in range(1, 4):
         rt.cell(row=total_row, column=col).font = Font(bold=True)
-    rt["A8"] = "Average rating by category"
-    rt["A8"].font = Font(name="Calibri", size=11, bold=True)
+    head_row = total_row + 2
+    rt.cell(row=head_row, column=1, value="Average rating by category")
+    rt.cell(row=head_row, column=1).font = Font(
+        name="Calibri", size=11, bold=True)
     rt.append([])
     rt.append(["Category", "Products", "Avg rating", "Rated 4+", "Rated 1 star",
                "No reviews", "Total reviews", "Review-weighted rating"])
-    style_header(rt, 10, 8)
+    style_header(rt, rt.max_row, 8)
+    cat_first = rt.max_row + 1
     for c in h["rating_by_category"]:
         rt.append([c["category"], c["products"], c["avg_rating"], c["rated_4_plus"],
                    c["rated_1"], c["zero_reviews"], c["total_reviews"],
                    c["weighted_rating"]])
-    for row in rt.iter_rows(min_row=11, max_row=rt.max_row, min_col=3, max_col=3):
+    for row in rt.iter_rows(min_row=cat_first, max_row=rt.max_row, min_col=3, max_col=3):
         for cell in row:
             cell.number_format = '0.00'
-    for row in rt.iter_rows(min_row=11, max_row=rt.max_row, min_col=8, max_col=8):
+    for row in rt.iter_rows(min_row=cat_first, max_row=rt.max_row, min_col=8, max_col=8):
         for cell in row:
             cell.number_format = '0.00'
     rt.column_dimensions["A"].width = 12
@@ -273,21 +286,31 @@ def main():
     md["A1"].font = Font(name="Calibri", size=11, bold=True)
     lines = [
         "Source: webscraper.io e-commerce practice site (built for scraping "
-        "practice), categories Laptops, Tablets and Touch, scraped 23 Nov 2026. "
-        "One request per category page; each page lists every product.",
+        "practice), categories "
+        + ", ".join(cat["category"] for cat in h["price_by_category"])
+        + ", scraped 23 Nov 2026. One request per category page; each "
+          "page lists every product.",
         "Price: USD as listed on the site, parsed from the listed price text.",
         "Brand: normalised from the listing title — sub-brands and model lines "
         "(ThinkPad, Aspire, Galaxy, Hewlett, Pavilion, ProBook, Inspiron, "
         "IdeaTab, iPad, iPhone, Iconia, MeMO) are mapped to their maker.",
-        "Rating: whole stars 1–5 as listed. This catalogue holds no 5-star "
-        "product; the average is 2.37 stars.",
-        "Reviews: the review count shown on each listing (0–14).",
+        f"Rating: whole stars 1–5 as listed. Highest in this catalogue: "
+        f"{h['max_rating']} stars"
+        + (" (no 5-star product)" if h["rated_5"] == 0 else "")
+        + f"; the average is {h['avg_rating']:.2f} stars.",
+        f"Reviews: the review count shown on each listing "
+        f"({h['review_min']}–{h['review_max']}).",
         "Price bands: Under $300 / $300–$599 / $600–$999 / $1000–$1499 / $1500+.",
-        "Outliers: per-category IQR fence (Q3 + 1.5 × IQR). No product in this "
-        "catalogue is priced above its category fence — 0 outliers.",
-        "Specs (screen, RAM, storage) are parsed from the listing description "
-        "where stated: screen 134/147, RAM 135/147, storage 87/147. Blank "
-        "means the listing does not state it, not zero.",
+        f"Outliers: per-category IQR fence (Q3 + 1.5 × IQR). "
+        f"{h['outliers']} product{'s' if h['outliers'] != 1 else ''} in "
+        f"this catalogue {'are' if h['outliers'] != 1 else 'is'} priced above "
+        f"their category fence.",
+        f"Specs (screen, RAM, storage) are parsed from the listing "
+        f"description where stated: screen "
+        f"{h['spec_coverage']['screen']}/{h['products']}, RAM "
+        f"{h['spec_coverage']['ram']}/{h['products']}, storage "
+        f"{h['spec_coverage']['storage']}/{h['products']}. Blank means "
+        f"the listing does not state it, not zero.",
         "Limits: the site publishes no stock status, no seller name and no "
         "sales volume, so none of those are in this pack. Prices are a "
         "single-day snapshot (23 Nov 2026) — re-run src/scrape.py for a "
